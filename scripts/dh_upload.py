@@ -3,26 +3,23 @@
 
 from __future__ import annotations
 
-import argparse
-
 import digitalhub as dh
+import hydra
 from dhub import store
-from omegaconf import OmegaConf
-
-from mars_multisensor_dataset.common.paths import CONFIGS_ROOT
+from omegaconf import DictConfig
 
 
-def main() -> int:
+@hydra.main(
+    config_path="../configs", config_name="scripts/dh_upload", version_base="1.3"
+)
+def main(composed: DictConfig) -> None:
     """Upload the verdicts the annotation notebook wrote.
 
-    Returns:
-        code: A process exit code, zero once they are up.
+    Args:
+        composed: The script's config, read for the `digitalhub` project.
     """
-    argparse.ArgumentParser(description=__doc__).parse_args()
-    platform = OmegaConf.load(CONFIGS_ROOT / "digitalhub.yaml")
-    store.upload_verdicts(dh.get_or_create_project(platform.project))
-    return 0
+    store.upload_verdicts(dh.get_or_create_project(composed.digitalhub.project))
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

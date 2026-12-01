@@ -13,7 +13,7 @@ CTX is calibrated and projected by [USGS ISIS](https://github.com/DOI-USGS/ISIS3
 
 ## Running it
 
-Run the three scripts in this order, each here by default or on DigitalHub with `--dh`:
+Run the three scripts in this order, each here by default or on DigitalHub with `dh=true`:
 
 ```bash
 uv run python scripts/analysis_pipeline.py   # coverage, ancillary, selection, stats and labels
@@ -27,25 +27,27 @@ Both builds read what the analysis wrote, so the analysis has to have run first.
 
 `configs/version.yaml` names the dataset version every run reads and writes, `halfplanet` by default and `seasonal` for the older build. The selection, stats, labels, verdicts and both builds of a version live under `data/<version>/`, and on DigitalHub under `artifacts/<version>/` as `<version>-selection`, `<version>-dataset-training` and so on. Coverage, metadata and the download caches do not depend on the selection, so every version shares them under `data/analysis/` and `data/building/`.
 
-| Flag | Script | What it does |
+Every argument is a Hydra `key=value` override, each script's own keys in `configs/scripts/<script>.yaml`; a build also takes the keys of its build config (`share=0.1`), every script the platform's under `digitalhub.` (`digitalhub.resources.build_training.cpu=16`), and `-m` sweeps a comma-separated list.
+
+| Key | Script | What it does |
 | --- | --- | --- |
-| `--only-stats` | `analysis_pipeline.py` | skip the download and the measurement, and select, label and read the stats from what is already on disk |
-| `--force` | all | redo finished work rather than skip it |
-| `--dh` | all | submit to DigitalHub instead of running here |
-| `--ref` | all | with `--dh`, the branch, tag, or commit the platform clones |
+| `only_stats=true` | `analysis_pipeline.py` | skip the download and the measurement, and select, label and read the stats from what is already on disk |
+| `force=true` | all | redo finished work rather than skip it |
+| `dh=true` | all | submit to DigitalHub instead of running here |
+| `ref=<ref>` | all | with `dh=true`, the branch, tag, or commit the platform clones |
 
 ## Running it on DigitalHub
 
-[DigitalHub](https://scc-digitalhub.github.io/docs/0.15/) clones a pushed commit, so every change has to be on the branch you name with `--ref` before it can run.
+[DigitalHub](https://scc-digitalhub.github.io/docs/0.15/) clones a pushed commit, so every change has to be on the branch you name with `ref=` before it can run.
 
 ```bash
 uv sync --group digitalhub
 dhcli register <your-digitalhub-core-endpoint>
 dhcli login                                    # opens a browser tab
 
-uv run --group digitalhub python scripts/analysis_pipeline.py --dh
-uv run --group digitalhub python scripts/build_training.py --dh
-uv run --group digitalhub python scripts/build_evaluation.py --dh
+uv run --group digitalhub python scripts/analysis_pipeline.py dh=true
+uv run --group digitalhub python scripts/build_training.py dh=true
+uv run --group digitalhub python scripts/build_evaluation.py dh=true
 ```
 
 A job installs `requirements.txt` when it starts. Export it again whenever `uv.lock` changes, then commit and push it:
@@ -90,7 +92,7 @@ The nomenclature annotation notebook writes its verdicts to `data/<version>/anal
 
 ```bash
 uv run --group digitalhub python scripts/dh_upload.py
-uv run --group digitalhub python scripts/analysis_pipeline.py --only-stats --dh
+uv run --group digitalhub python scripts/analysis_pipeline.py only_stats=true dh=true
 ```
 
 ## Benchmark labels

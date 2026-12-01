@@ -1,13 +1,15 @@
 #!/usr/bin/env python
-"""The evaluation build: run here by default, or submitted with --dh."""
+"""The evaluation build: run here by default, or submitted with dh=true."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+import hydra
 from dhub import build
 from digitalhub_runtime_python import handler
+from omegaconf import DictConfig
 
 from mars_multisensor_dataset.analysis.ground_truth.nomenclature import catalogue
 from mars_multisensor_dataset.analysis.selector.artifacts import read_selection
@@ -67,16 +69,20 @@ def run_build(
     )
 
 
-def main() -> int:
-    """Run the build where it was asked for.
+@hydra.main(
+    config_path="../configs", config_name="scripts/build_evaluation", version_base="1.3"
+)
+def main(composed: DictConfig) -> None:
+    """Run the build where it was asked for, exiting non zero when a product failed.
 
-    Returns:
-        code: A process exit code, non zero when a product failed.
+    Args:
+        composed: The build's config, its switches and the `digitalhub` section.
     """
-    return build.build_exit_code(
-        __doc__, "build_evaluation", evaluation_settings, evaluation_selections
-    )
+    if code := build.build_exit_code(
+        composed, "build_evaluation", evaluation_settings, evaluation_selections
+    ):
+        raise SystemExit(code)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

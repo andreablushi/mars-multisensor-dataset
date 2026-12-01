@@ -1,13 +1,15 @@
 #!/usr/bin/env python
-"""The training build: run here by default, or submitted with --dh."""
+"""The training build: run here by default, or submitted with dh=true."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+import hydra
 from dhub import build, store
 from digitalhub_runtime_python import handler
+from omegaconf import DictConfig
 
 from mars_multisensor_dataset.analysis.ground_truth.nomenclature import catalogue
 from mars_multisensor_dataset.analysis.selector.artifacts import read_selection
@@ -59,16 +61,20 @@ def run_build(
     )
 
 
-def main() -> int:
-    """Run the build where it was asked for, over as much as it was asked for.
+@hydra.main(
+    config_path="../configs", config_name="scripts/build_training", version_base="1.3"
+)
+def main(composed: DictConfig) -> None:
+    """Run the build where it was asked for, exiting non zero when a product failed.
 
-    Returns:
-        code: A process exit code, non zero when a product failed.
+    Args:
+        composed: The build's config, its switches and the `digitalhub` section.
     """
-    return build.build_exit_code(
-        __doc__, "build_training", training_settings, training_selections
-    )
+    if code := build.build_exit_code(
+        composed, "build_training", training_settings, training_selections
+    ):
+        raise SystemExit(code)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

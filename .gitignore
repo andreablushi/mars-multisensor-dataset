@@ -6,6 +6,9 @@ CLAUDE.md
 notes.md
 analysis.md
 
+# Hydra multirun
+multirun.yaml
+
 # Python
 .venv/
 __pycache__/

@@ -178,5 +178,5 @@ def print_summary(
         + ", ".join(
             f"{name} on {len(held):,}" for name, held in sorted(lacking.items())
         )
-        + "; a rerun without --force fills them in[/yellow]"
+        + "; a rerun without force=true fills them in[/yellow]"
     )
