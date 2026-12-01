@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from functools import cache
 from pathlib import Path
 
 from hydra import compose, initialize_config_dir
+from hydra.core.global_hydra import GlobalHydra
 from omegaconf import OmegaConf
 
 from mars_multisensor_dataset.common.paths import CONFIGS_ROOT
@@ -35,7 +37,12 @@ def load_config[T](
     searched = (
         () if root == CONFIGS_ROOT else (f"hydra.searchpath=[file://{CONFIGS_ROOT}]",)
     )
-    with initialize_config_dir(str(root), version_base=None):
+    initialized = GlobalHydra.instance().is_initialized()
+    with (
+        nullcontext()
+        if initialized
+        else initialize_config_dir(str(root), version_base=None)
+    ):
         read = compose(name, overrides=[*overrides, *searched])
     given = {key: value for key, value in values.items() if value is not None}
     return OmegaConf.to_object(

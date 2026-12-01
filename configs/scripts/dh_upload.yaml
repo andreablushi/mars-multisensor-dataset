@@ -1,0 +1,15 @@
+# @package _global_
+
+defaults:
+  - /digitalhub@digitalhub
+  - override /hydra/job_logging: none
+  - override /hydra/hydra_logging: none
+  - _self_
+
+hydra:
+  run:
+    dir: .
+  sweep:
+    dir: .
+    subdir: .
+  output_subdir: null

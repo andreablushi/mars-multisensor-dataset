@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""The analysis pipeline: run here by default, or submitted with --dh."""
+"""The analysis pipeline: run here by default, or submitted with dh=true."""
 
 from __future__ import annotations
 
@@ -8,8 +8,10 @@ import time
 from collections import Counter
 from typing import TYPE_CHECKING
 
+import hydra
 from dhub import store, submit
 from digitalhub_runtime_python import handler
+from omegaconf import DictConfig
 from rich.console import Console
 
 from mars_multisensor_dataset.analysis import paths, planner, runner
@@ -192,28 +194,26 @@ def run_selection(
     )
 
 
-def main() -> int:
-    """Run the pipeline where it was asked for, over the stages it was asked for.
+@hydra.main(
+    config_path="../configs",
+    config_name="scripts/analysis_pipeline",
+    version_base="1.3",
+)
+def main(composed: DictConfig) -> None:
+    """Run the pipeline where it was asked for, exiting non zero when a stage failed.
 
-    Returns:
-        code: A process exit code, non zero when a stage failed.
+    Args:
+        composed: The pipeline's switches and the `digitalhub` section.
     """
-    parsed = submit.script_parser(__doc__, "redo finished work rather than skip it")
-    parsed.add_argument(
-        "--only-stats",
-        action="store_true",
-        help="skip the download and the measurement, and select, read the stats "
-        "and label alone",
-    )
-    arguments = parsed.parse_args()
-
-    if arguments.dh:
-        stage = "selection" if arguments.only_stats else "pipeline"
-        return submit.submitted(stage, arguments.ref, force=arguments.force)
-    failed = 0 if arguments.only_stats else compute_coverage(arguments.force)
-    compute_selection(force=arguments.force)
-    return failed
+    if composed.dh:
+        stage = "selection" if composed.only_stats else "pipeline"
+        submit.submitted(stage, composed.ref, composed.digitalhub, force=composed.force)
+        return
+    failed = 0 if composed.only_stats else compute_coverage(composed.force)
+    compute_selection(force=composed.force)
+    if failed:
+        raise SystemExit(failed)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

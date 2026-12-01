@@ -8,6 +8,8 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from omegaconf import DictConfig
+
 from dhub import store, submit
 from mars_multisensor_dataset.analysis.selector.models.selection import Selection
 from mars_multisensor_dataset.building import paths, runner
@@ -105,16 +107,16 @@ def published_build[T: BuildSettings](
 
 
 def build_exit_code[T: BuildSettings](
-    description: str,
+    composed: DictConfig,
     stage: str,
     settled: Callable[[int | None, Sequence[str]], T],
     selections: Callable[[T], list[Selection]],
 ) -> int:
-    """Parse a build script's flags, then submit the build or run it here.
+    """Submit the build a script composed, or run it here.
 
     Args:
-        description: What the script does, shown by --help.
-        stage: The stage to submit when --dh is given.
+        composed: The script's composed config, read for its switches and platform.
+        stage: The stage to submit when dh is true.
         settled: What settles the build, given its cores and the overrides it was
             started with.
         selections: What reads the tiles to build once the build is settled.
@@ -122,13 +124,10 @@ def build_exit_code[T: BuildSettings](
     Returns:
         code: A process exit code, non zero when a product failed.
     """
-    parser = submit.script_parser(description)
-    parser.add_argument("overrides", nargs="*", help="Hydra overrides, as key=value")
-    arguments = parser.parse_args()
-
-    if arguments.dh:
+    overrides = submit.stage_config_overrides()
+    if composed.dh:
         return submit.submitted(
-            stage, arguments.ref, arguments.overrides, force=arguments.force
+            stage, composed.ref, composed.digitalhub, overrides, force=composed.force
         )
-    settings = settled(None, arguments.overrides)
-    return runner.build_dataset(settings, selections(settings), arguments.force)
+    settings = settled(None, overrides)
+    return runner.build_dataset(settings, selections(settings), composed.force)

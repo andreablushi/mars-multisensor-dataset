@@ -1,0 +1,25 @@
+# @package _global_
+
+defaults:
+  - /building_evaluation
+  - /digitalhub@digitalhub
+  - override /hydra/job_logging: none
+  - override /hydra/hydra_logging: none
+  - _self_
+
+hydra:
+  run:
+    dir: .
+  sweep:
+    dir: .
+    subdir: .
+  output_subdir: null
+
+# Whether the run is submitted to DigitalHub instead of run here.
+dh: false
+
+# Whether the build starts again from nothing rather than filling in what the last build left missing.
+force: false
+
+# The branch, tag, or commit the platform clones when dh is true.
+ref: main
