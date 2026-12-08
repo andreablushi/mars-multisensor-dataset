@@ -84,11 +84,11 @@ class Observation:
         """
         axes, ground = self.metadata.axes, self.ground_axes
         sides = [shape[axis] for axis in ground]
-        measured = sliding_window_view(self.group["measured"][...], sides)[
-            tuple(slice(None, None, side) for side in sides)
-        ].any(tuple(range(-len(sides), 0)))
-        # The mask covers the ground alone, so it is repeated over the delay
         counts = (np.array(self.metadata.shape) - self.patch_origin) // shape
+        measured = self.group["measured"][tuple(map(slice, counts[ground] * sides))]
+        measured = measured.reshape(np.column_stack([counts[ground], sides]).ravel())
+        measured = measured.any(tuple(range(1, measured.ndim, 2)))
+        # The mask covers the ground alone, so it is repeated over the delay
         others = [axis for axis in range(len(axes)) if axis not in ground]
         cell = np.argwhere(np.broadcast_to(np.expand_dims(measured, others), counts))
         first = cell[:, ground] * sides
