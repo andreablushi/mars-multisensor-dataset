@@ -35,7 +35,7 @@ One HDF5 file per tile, `<band>/<column>.h5`, next to the index (`tiles.parquet`
 | `clutter` | SHARAD only, the simulated cluttergram on the values' grid |
 | `label` | the merged PDS labels, as JSON |
 
-SHARAD is stored with all its delay rows, and its `first_row_below_atmosphere` attribute says where the atmosphere ends. `building/common/tile_file.py` reads an image back. To return from metres to degrees, walk the geodesic from the centre: `SPHEROID.fwd(centre_lon, centre_lat, degrees(arctan2(east_m, north_m)), hypot(east_m, north_m))`.
+SHARAD is stored with all its delay rows, and its `first_row_below_atmosphere` attribute says where the atmosphere ends. `building/models/observation.py` reads one back. To return from metres to degrees, walk the geodesic from the centre: `SPHEROID.fwd(centre_lon, centre_lat, degrees(arctan2(east_m, north_m)), hypot(east_m, north_m))`.
 
 ## Dataset versions
 

@@ -13,7 +13,6 @@ from pathlib import Path
 import h5py
 
 from mars_multisensor_dataset.building import paths
-from mars_multisensor_dataset.building.common import tile_file
 from mars_multisensor_dataset.building.metadata import observation
 from mars_multisensor_dataset.building.metadata.index import read_observation_metadata
 from mars_multisensor_dataset.building.metadata.observation import ObservationMetadata
@@ -33,11 +32,11 @@ def write_tile_file(records: Sequence[ObservationMetadata], root: Path) -> None:
         root: The dataset's own root directory, holding every file the rows name.
     """
     with (
-        atomic_path(root / tile_file.tile_path(records[0].tile)) as written,
+        atomic_path(root / paths.tile_path(records[0].tile)) as written,
         h5py.File(written, "w", libver="latest") as tile,
     ):
         for one in records:
-            name = tile_file.image_group_name(one.instrument, one.identifier)
+            name = paths.observation_group_name(one.instrument, one.identifier)
             with h5py.File(root / one.path) as source:
                 tile.attrs.update(source.attrs)
                 source.copy(name, tile, name)
@@ -54,7 +53,7 @@ def pack_tiles(root: Path, workers: int, published: PublishedBuild | None) -> No
     by_tile: dict[str, list[ObservationMetadata]] = defaultdict(list)
     for one in read_observation_metadata(root):
         by_tile[one.tile].append(one)
-    packed = {name: str(tile_file.tile_path(name)) for name in by_tile}
+    packed = {name: str(paths.tile_path(name)) for name in by_tile}
     loose = [
         name
         for name, records in by_tile.items()

@@ -6,10 +6,10 @@ import json
 from pathlib import Path
 
 import h5py
+import hdf5plugin
 import numpy as np
 
 from mars_multisensor_dataset.building import paths
-from mars_multisensor_dataset.building.common import tile_file
 from mars_multisensor_dataset.building.common.layout import Axis, Layout
 from mars_multisensor_dataset.building.preprocessing.common import relative_positioning
 from mars_multisensor_dataset.building.preprocessing.common.models.sample import Sample
@@ -17,10 +17,12 @@ from mars_multisensor_dataset.common.disk.files import atomic_path
 from mars_multisensor_dataset.common.maths import box, physics
 from mars_multisensor_dataset.common.models.tile import Tile
 
+COMPRESSION_LEVEL = 5
+
 
 def sample_path(frame: Tile, instrument: str, identifier: str) -> Path:
     """Return where one crop's file belongs under the root until its tile is packed."""
-    group = tile_file.image_group_name(instrument, identifier)
+    group = paths.observation_group_name(instrument, identifier)
     return Path(frame.band_name) / frame.column_name / f"{group}{paths.IMAGES_SUFFIX}"
 
 
@@ -35,6 +37,33 @@ def stored_array(values: np.ndarray, dtype: str | None) -> np.ndarray:
         stored: The array as it is written.
     """
     return values.astype(dtype or values.dtype.newbyteorder("="), copy=False)
+
+
+def write_compressed_array(
+    group: h5py.Group,
+    name: str,
+    values: np.ndarray,
+    chunks: tuple[int, ...] | None = None,
+) -> None:
+    """Write one array of an observation, compressed chunk by chunk.
+
+    Args:
+        group: The observation's group.
+        name: What the array is called in it.
+        values: The array.
+        chunks: The shape read back at once, or None for the whole array.
+    """
+    shuffle = (
+        hdf5plugin.Blosc.SHUFFLE
+        if values.dtype.kind == "f"
+        else hdf5plugin.Blosc.BITSHUFFLE
+    )
+    group.create_dataset(
+        name,
+        data=values,
+        chunks=chunks or values.shape,
+        **hdf5plugin.Blosc(cname="zstd", clevel=COMPRESSION_LEVEL, shuffle=shuffle),
+    )
 
 
 def write_sample(
@@ -78,7 +107,7 @@ def write_sample(
             polar_radius_m=physics.POLAR_RADIUS_M,
         )
         group = file.create_group(
-            tile_file.image_group_name(layout.instrument, identifier)
+            paths.observation_group_name(layout.instrument, identifier)
         )
         group.attrs.update(
             instrument=layout.instrument,
@@ -87,13 +116,13 @@ def write_sample(
             axes=[str(one) for one in layout.axes],
             **{name: getattr(held, name) for name in layout.described},
         )
-        tile_file.write_compressed_array(group, tile_file.VALUES, values, chunks)
+        write_compressed_array(group, "values", values, chunks)
         for name in layout.beside:
             beside = stored_array(getattr(held, name), layout.stored)
-            tile_file.write_compressed_array(group, name, beside, chunks)
-        tile_file.write_compressed_array(group, tile_file.MEASURED, measured)
-        tile_file.write_compressed_array(group, tile_file.EAST_M, east_m)
-        tile_file.write_compressed_array(group, tile_file.NORTH_M, north_m)
+            write_compressed_array(group, name, beside, chunks)
+        write_compressed_array(group, "measured", measured)
+        write_compressed_array(group, "east_m", east_m)
+        write_compressed_array(group, "north_m", north_m)
         label = np.array([json.dumps(held.label).encode()])
-        tile_file.write_compressed_array(group, tile_file.LABEL, label)
+        write_compressed_array(group, "label", label)
     return path

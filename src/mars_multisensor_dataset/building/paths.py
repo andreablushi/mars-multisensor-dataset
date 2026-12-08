@@ -31,3 +31,14 @@ def dataset_root(name: str) -> Path:
 def image_paths(root: Path) -> list[Path]:
     """Return every tile or crop file the build under `root` holds, in any order."""
     return list(root.rglob(f"*{IMAGES_SUFFIX}"))
+
+
+def tile_path(tile: str) -> Path:
+    """Return where one tile's file belongs under the dataset's root, by its name."""
+    band, column = tile.split("_")
+    return Path(band) / f"{column}{IMAGES_SUFFIX}"
+
+
+def observation_group_name(instrument: str, identifier: str) -> str:
+    """Return the group of a tile's file one observation is, as "ctx/p13_006277"."""
+    return f"{slugify(instrument)}/{slugify(identifier)}"

@@ -1,0 +1,135 @@
+"""One observation of a tile, read back from the tile's open file."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import h5py
+import hdf5plugin  # noqa: F401
+import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
+
+from mars_multisensor_dataset.building import paths
+from mars_multisensor_dataset.building.common.layout import Axis
+from mars_multisensor_dataset.building.configs import sharad
+from mars_multisensor_dataset.building.metadata.observation import ObservationMetadata
+
+
+@dataclass(frozen=True, slots=True)
+class Observation:
+    """One observation of a tile, each array read only where it is asked for.
+
+    Attributes:
+        metadata: The observation's index row.
+        group: Its arrays, open as long as the tile's file is.
+        first_row: The delay row its patches start at, 0 without delay.
+    """
+
+    metadata: ObservationMetadata
+    group: h5py.Group
+    first_row: int = 0
+
+    @classmethod
+    def opened(
+        cls,
+        metadata: ObservationMetadata,
+        tile: h5py.File,
+        below_atmosphere: bool = False,
+    ) -> Observation:
+        """Return the observation one index row names, no array read yet.
+
+        Args:
+            metadata: The index row.
+            tile: The open file of the row's tile.
+            below_atmosphere: Whether a sounder's patches start below its atmosphere.
+
+        Returns:
+            observation: The observation.
+        """
+        group = tile[
+            paths.observation_group_name(metadata.instrument, metadata.identifier)
+        ]
+        skipped = group.attrs.get("first_row_below_atmosphere", 0)
+        return cls(metadata, group, int(skipped) if below_atmosphere else 0)
+
+    @property
+    def label(self) -> dict[str, str]:
+        """Return what every product of the observation says about it, merged."""
+        return json.loads(self.group["label"][0])
+
+    @property
+    def ground_axes(self) -> list[int]:
+        """Return which axes of the values run along the ground."""
+        axes = self.metadata.axes
+        return [at for at, holds in enumerate(axes) if holds == Axis.GROUND]
+
+    @property
+    def patch_origin(self) -> np.ndarray:
+        """Return the sample the patches start at along each axis, 0 but for delay."""
+        return np.where(np.array(self.metadata.axes) == Axis.DELAY, self.first_row, 0)
+
+    def patch_coordinates(self, shape: Sequence[int]) -> tuple[np.ndarray, np.ndarray]:
+        """Return where every whole patch holding a measurement sits, no value read.
+
+        Args:
+            shape: The shape of one patch.
+
+        Returns:
+            cell: Where each sits on the grid of patches, the last axis fastest. (N, D)
+            position: The metres east and north of the tile centre midway between its
+                first and last pixel, and the delay row it is centred on, the
+                areoid's without delay. (N, 3)
+        """
+        axes, ground = self.metadata.axes, self.ground_axes
+        sides = [shape[axis] for axis in ground]
+        measured = sliding_window_view(self.group["measured"][...], sides)[
+            tuple(slice(None, None, side) for side in sides)
+        ].any(tuple(range(-len(sides), 0)))
+        # The mask covers the ground alone, so it is repeated over the delay
+        counts = (np.array(self.metadata.shape) - self.patch_origin) // shape
+        others = [axis for axis in range(len(axes)) if axis not in ground]
+        cell = np.argwhere(np.broadcast_to(np.expand_dims(measured, others), counts))
+        first = cell[:, ground] * sides
+        last = first + sides - 1
+        position = np.full((len(cell), 3), sharad.AREOID_ROW, float)
+        for at, name in enumerate(("east_m", "north_m")):
+            metres = self.group[name][...]
+            position[:, at] = (metres[tuple(first.T)] + metres[tuple(last.T)]) / 2
+        if Axis.DELAY in axes:
+            delay = axes.index(Axis.DELAY)
+            position[:, 2] = self.first_row + (cell[:, delay] + 0.5) * shape[delay]
+        return cell, position
+
+    def read_patches(
+        self, cell: np.ndarray, shape: Sequence[int]
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+        """Return some patches, out of the one window that holds them all.
+
+        Args:
+            cell: Where each patch sits on the grid of patches. (N, D)
+            shape: The shape of one patch.
+
+        Returns:
+            values: The patches as stored. (N, *P)
+            measured: Whether each sample is a measurement, of length 1 along every
+                axis but the ground's. (N, *P')
+            clutter: The cluttergram under them, or None but for SHARAD. (N, *P)
+        """
+        ground = self.ground_axes
+        low, high = cell.min(0) * shape, (cell.max(0) + 1) * shape
+        window = tuple(map(slice, low + self.patch_origin, high + self.patch_origin))
+        start = tuple((cell * shape - low).T)
+        values, clutter = (
+            sliding_window_view(self.group[name][window], shape)[start]
+            if name in self.group
+            else None
+            for name in ("values", "clutter")
+        )
+        measured = sliding_window_view(
+            self.group["measured"][tuple(window[axis] for axis in ground)],
+            [shape[axis] for axis in ground],
+        )[tuple(start[axis] for axis in ground)]
+        others = [axis + 1 for axis in range(len(shape)) if axis not in ground]
+        return values, np.expand_dims(measured, others), clutter
