@@ -26,6 +26,7 @@ class Layout:
         stored: The dtype all of them are written as, or None to keep their own.
         chunk_ground: The samples read back at once along every ground axis, or None
             for the whole axis.
+        pixels_per_position: The pixels a side each stored position stands for.
         band_centres_nm: The band centres every sample shares, in nm, or None when
             the instrument has no wavelength axis.
         described: The scalar sample attributes written as its group's attributes.
@@ -39,6 +40,7 @@ class Layout:
     beside: tuple[str, ...] = ()
     stored: str | None = None
     chunk_ground: int | None = None
+    pixels_per_position: int = 1
     band_centres_nm: tuple[float, ...] | None = None
     described: tuple[str, ...] = ()
     patch_ground: int = 1

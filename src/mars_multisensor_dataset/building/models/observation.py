@@ -70,6 +70,20 @@ class Observation:
         """Return the sample the patches start at along each axis, 0 but for delay."""
         return np.where(np.array(self.metadata.axes) == Axis.DELAY, self.first_row, 0)
 
+    def read_whole_array(self, name: str) -> np.ndarray:
+        """Return one array whole, by HDF5's own call, faster on small ones than h5py's.
+
+        Args:
+            name: The array, as its group names it.
+
+        Returns:
+            array: The array as stored.
+        """
+        stored = h5py.h5d.open(self.group.id, name.encode())
+        array = np.empty(stored.shape, stored.dtype)
+        stored.read(h5py.h5s.ALL, h5py.h5s.ALL, array, stored.get_type())
+        return array
+
     def patch_coordinates(self, shape: Sequence[int]) -> tuple[np.ndarray, np.ndarray]:
         """Return where every whole patch holding a measurement sits, no value read.
 
@@ -81,11 +95,19 @@ class Observation:
             position: The metres east and north of the tile centre midway between its
                 first and last pixel, and the delay row it is centred on, the
                 areoid's without delay. (N, 3)
+
+        Raises:
+            ValueError: When a patch is no whole number of the positions stored.
         """
         axes, ground = self.metadata.axes, self.ground_axes
-        sides = [shape[axis] for axis in ground]
+        # One position may stand for several pixels, so a patch is counted in them
+        step = int(self.group.attrs.get("pixels_per_position", 1))
+        if any(shape[axis] % step for axis in ground):
+            raise ValueError(f"A {shape} patch is no whole number of {step} px steps.")
+        sides = [shape[axis] // step for axis in ground]
         counts = (np.array(self.metadata.shape) - self.patch_origin) // shape
-        measured = self.group["measured"][tuple(map(slice, counts[ground] * sides))]
+        measured = self.read_whole_array("measured" if step == 1 else "covered")
+        measured = measured[tuple(map(slice, counts[ground] * sides))]
         measured = measured.reshape(np.column_stack([counts[ground], sides]).ravel())
         measured = measured.any(tuple(range(1, measured.ndim, 2)))
         # The mask covers the ground alone, so it is repeated over the delay
@@ -95,7 +117,7 @@ class Observation:
         last = first + sides - 1
         position = np.full((len(cell), 3), sharad.AREOID_ROW, np.float32)
         for at, name in enumerate(("east_m", "north_m")):
-            metres = self.group[name][...]
+            metres = self.read_whole_array(name)
             position[:, at] = (metres[tuple(first.T)] + metres[tuple(last.T)]) / 2
         if Axis.DELAY in axes:
             delay = axes.index(Axis.DELAY)

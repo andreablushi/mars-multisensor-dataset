@@ -12,6 +12,9 @@ import numpy as np
 from mars_multisensor_dataset.building import paths
 from mars_multisensor_dataset.building.common.layout import Axis, Layout
 from mars_multisensor_dataset.building.preprocessing.common import relative_positioning
+from mars_multisensor_dataset.building.preprocessing.common.models.position import (
+    split_blocks,
+)
 from mars_multisensor_dataset.building.preprocessing.common.models.sample import Sample
 from mars_multisensor_dataset.common.disk.files import atomic_path
 from mars_multisensor_dataset.common.maths import box, physics
@@ -92,7 +95,10 @@ def write_sample(
         min(size, layout.chunk_ground or size) if holds == Axis.GROUND else size
         for size, holds in zip(values.shape, layout.axes, strict=True)
     )
-    east_m, north_m = relative_positioning.metres_from_centre(held.position, frame)
+    step = layout.pixels_per_position
+    east_m, north_m = relative_positioning.metres_from_centre(
+        held.position if step == 1 else held.position.averaged(step), frame
+    )
     path = sample_path(frame, layout.instrument, identifier)
     # Written whole then moved, so a crop a reader finds was finished.
     with (
@@ -115,13 +121,19 @@ def write_sample(
             identifier=identifier,
             measurement=layout.measurement,
             axes=[str(one) for one in layout.axes],
+            pixels_per_position=step,
             **{name: getattr(held, name) for name in layout.described},
         )
         write_compressed_array(group, "values", values, chunks)
         for name in layout.beside:
             beside = stored_array(getattr(held, name), layout.stored)
             write_compressed_array(group, name, beside, chunks)
-        write_compressed_array(group, "measured", measured)
+        if step == 1:
+            write_compressed_array(group, "measured", measured)
+        else:
+            covered = split_blocks(measured, step).any(axis=(1, 3))
+            write_compressed_array(group, "measured", measured, chunks)
+            write_compressed_array(group, "covered", covered)
         write_compressed_array(group, "east_m", east_m)
         write_compressed_array(group, "north_m", north_m)
         label = np.array([json.dumps(held.label).encode()])

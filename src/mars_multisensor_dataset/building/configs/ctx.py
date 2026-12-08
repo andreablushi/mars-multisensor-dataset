@@ -31,6 +31,7 @@ LAYOUT = Layout(
     measurement="image",
     stored="f2",
     chunk_ground=128,
+    pixels_per_position=8,
     patch_ground=16,
 )
 

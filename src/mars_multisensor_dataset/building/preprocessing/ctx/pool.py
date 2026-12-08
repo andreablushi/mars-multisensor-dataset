@@ -7,25 +7,12 @@ from dataclasses import replace
 import numpy as np
 
 from mars_multisensor_dataset.building.preprocessing.common import geometry
+from mars_multisensor_dataset.building.preprocessing.common.models.position import (
+    split_blocks,
+)
 from mars_multisensor_dataset.building.preprocessing.ctx.models.sample import CtxSample
 
 WITHIN = (1, 3)
-
-
-def split_blocks(array: np.ndarray, factor: int) -> np.ndarray:
-    """Return an array split into blocks of `factor` along every axis.
-
-    Args:
-        array: The array, cut from its first element on every axis.
-        factor: How many elements a side one block holds.
-
-    Returns:
-        blocks: Each axis split into its blocks and the elements within one, every
-            trailing element short of a whole block dropped.
-    """
-    kept = tuple(slice(0, size - size % factor) for size in array.shape)
-    split = [held for size in array.shape for held in (size // factor, factor)]
-    return array[kept].reshape(split)
 
 
 def pooled_mask(mask: np.ndarray | None, factor: int) -> np.ndarray | None:
@@ -57,13 +44,6 @@ def pooled_sample(sample: CtxSample, factor: int) -> CtxSample:
     Raises:
         ValueError: When the crop's grid does not hold one ground axis each.
     """
-    position = sample.position
-    if not position.separable:
-        raise ValueError("Cannot pool a CTX crop whose grid is not separable.")
-    north, east = (
-        split_blocks(axis, factor).mean(axis=1)
-        for axis in (position.north, position.east)
-    )
     measured = sample.measured_ground
     held = split_blocks(measured, factor)
     image = np.where(held, split_blocks(sample.image, factor).astype(np.float32), 0)
@@ -71,7 +51,7 @@ def pooled_sample(sample: CtxSample, factor: int) -> CtxSample:
     label = sample.label
     return replace(
         sample,
-        position=replace(position, north=north, east=east),
+        position=sample.position.averaged(factor),
         label=label
         | {
             "PixelResolution": str(float(label["PixelResolution"]) * factor),
