@@ -20,22 +20,20 @@ class Layout:
 
     Attributes:
         instrument: The instrument, as ODE names it.
-        dims: The name of each axis of its measurement.
-        axes: What each of those axes holds, in the same order.
-        measurement: The sample attribute holding the main array, and its stored name.
+        axes: What each axis of its measurement holds, in order.
+        measurement: The sample attribute holding the main array.
         beside: The sample attributes stored with it, each on the measurement's grid.
         stored: The dtype all of them are written as, or None to keep their own.
         chunk_ground: The samples read back at once along every ground axis, or None
             for the whole axis.
         band_centres_nm: The band centres every sample shares, in nm, or None when
             the instrument has no wavelength axis.
-        described: The scalar sample attributes written into its description.
+        described: The scalar sample attributes written as its group's attributes.
         patch_ground: The samples one model patch spans on every ground axis, the
             fewest a crop has to hold on each to be kept.
     """
 
     instrument: str
-    dims: tuple[str, ...]
     axes: tuple[Axis, ...]
     measurement: str
     beside: tuple[str, ...] = ()

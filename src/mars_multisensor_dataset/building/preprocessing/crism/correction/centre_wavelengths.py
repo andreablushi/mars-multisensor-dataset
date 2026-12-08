@@ -126,7 +126,6 @@ DETECTOR_SLOTS = {
 # What the arrays of one observation hold, and which of them is stored for.
 LAYOUT = Layout(
     instrument="CRISM",
-    dims=("line", "sample", "band"),
     axes=(Axis.GROUND, Axis.GROUND, Axis.WAVELENGTH),
     measurement="cube",
     stored="f2",

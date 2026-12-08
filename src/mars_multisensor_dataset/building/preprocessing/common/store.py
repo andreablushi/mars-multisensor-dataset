@@ -23,7 +23,8 @@ COMPRESSION_LEVEL = 5
 def sample_path(frame: Tile, instrument: str, identifier: str) -> Path:
     """Return where one crop's file belongs under the root until its tile is packed."""
     group = paths.observation_group_name(instrument, identifier)
-    return Path(frame.band_name) / frame.column_name / f"{group}{paths.IMAGES_SUFFIX}"
+    folder = paths.tile_path(frame.name).with_suffix("")
+    return folder / f"{group}{paths.IMAGES_SUFFIX}"
 
 
 def stored_array(values: np.ndarray, dtype: str | None) -> np.ndarray:

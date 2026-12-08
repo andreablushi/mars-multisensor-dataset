@@ -35,7 +35,6 @@ NAMING = Naming(
 # What one track's arrays hold. A sounder walks a line, so only one axis is placed.
 LAYOUT = Layout(
     instrument="SHARAD",
-    dims=("delay", "trace"),
     axes=(Axis.DELAY, Axis.GROUND),
     measurement="power",
     beside=("clutter",),

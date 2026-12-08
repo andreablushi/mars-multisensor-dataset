@@ -34,7 +34,6 @@ NAMING = Naming(
 # What the arrays of one sheet hold, and which of them is stored for.
 LAYOUT = Layout(
     instrument="MOLA",
-    dims=("line", "sample"),
     axes=(Axis.GROUND, Axis.GROUND),
     measurement="elevation",
     stored="int16",

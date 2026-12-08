@@ -59,10 +59,7 @@ def metres_from_centre(
     """
     east_m, north_m = (np.empty(position.sizes, np.int32) for _ in range(2))
     for block in geometry.line_blocks(position.sizes):
-        lon, lat = (
-            np.asarray(one, float) for one in position_degrees(position, frame, block)
-        )
-        lon, lat = np.broadcast_arrays(lon, lat)
+        lon, lat = np.broadcast_arrays(*position_degrees(position, frame, block))
         azimuth, _, span = geodesy.SPHEROID.inv(
             np.full(lon.shape, frame.centre_lon),
             np.full(lon.shape, frame.centre_lat),

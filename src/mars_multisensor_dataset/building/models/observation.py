@@ -93,7 +93,7 @@ class Observation:
         cell = np.argwhere(np.broadcast_to(np.expand_dims(measured, others), counts))
         first = cell[:, ground] * sides
         last = first + sides - 1
-        position = np.full((len(cell), 3), sharad.AREOID_ROW, float)
+        position = np.full((len(cell), 3), sharad.AREOID_ROW, np.float32)
         for at, name in enumerate(("east_m", "north_m")):
             metres = self.group[name][...]
             position[:, at] = (metres[tuple(first.T)] + metres[tuple(last.T)]) / 2
@@ -121,12 +121,10 @@ class Observation:
         low, high = cell.min(0) * shape, (cell.max(0) + 1) * shape
         window = tuple(map(slice, low + self.patch_origin, high + self.patch_origin))
         start = tuple((cell * shape - low).T)
-        values, clutter = (
-            sliding_window_view(self.group[name][window], shape)[start]
-            if name in self.group
-            else None
-            for name in ("values", "clutter")
-        )
+        values = sliding_window_view(self.group["values"][window], shape)[start]
+        clutter = self.group.get("clutter")
+        if clutter is not None:
+            clutter = sliding_window_view(clutter[window], shape)[start]
         measured = sliding_window_view(
             self.group["measured"][tuple(window[axis] for axis in ground)],
             [shape[axis] for axis in ground],

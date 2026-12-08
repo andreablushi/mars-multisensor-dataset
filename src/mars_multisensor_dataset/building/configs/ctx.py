@@ -27,7 +27,6 @@ NAMING = Naming(
 # What the arrays of one scan hold, and which of them is stored for.
 LAYOUT = Layout(
     instrument="CTX",
-    dims=("line", "sample"),
     axes=(Axis.GROUND, Axis.GROUND),
     measurement="image",
     stored="f2",
