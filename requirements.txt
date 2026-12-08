@@ -59,6 +59,12 @@ h11==0.16.0
     # via
     #   httpcore
     #   httpcore2
+h5py==3.16.0
+    # via
+    #   hdf5plugin
+    #   mars-multisensor-dataset
+hdf5plugin==7.1.0
+    # via mars-multisensor-dataset
 hf-xet==1.8.0 ; platform_machine == 'AMD64' or platform_machine == 'ARM64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'
     # via huggingface-hub
 httpcore==1.0.9
@@ -106,6 +112,7 @@ numcodecs==0.17.0
 numpy==2.5.2
     # via
     #   digitalhub
+    #   h5py
     #   mars-multisensor-dataset
     #   numcodecs
     #   pandas

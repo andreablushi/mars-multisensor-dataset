@@ -58,7 +58,7 @@ def run_build(
         overrides: Hydra overrides of the build's config file.
 
     Returns:
-        dataset: The published dataset, one object per crop.
+        dataset: The published dataset, one object per tile.
     """
     return build.published_build(
         project,

@@ -129,14 +129,8 @@ LAYOUT = Layout(
     dims=("line", "sample", "band"),
     axes=(Axis.GROUND, Axis.GROUND, Axis.WAVELENGTH),
     measurement="cube",
-    beside={
-        "measured_bands": ("band",),
-        "incidence_deg": ("line", "sample"),
-        "emission_deg": ("line", "sample"),
-        "phase_deg": ("line", "sample"),
-        "local_solar_time_h": ("line", "sample"),
-    },
     stored="f2",
+    chunk_ground=24,
     band_centres_nm=BANDS_NM,
     patch_ground=3,
 )

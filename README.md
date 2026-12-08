@@ -23,6 +23,20 @@ uv run python scripts/build_evaluation.py    # the evaluation dataset
 
 Both builds read what the analysis wrote, so the analysis has to have run first.
 
+## What a build holds
+
+One HDF5 file per tile, `<band>/<column>.h5`, next to the index (`tiles.parquet`, `observations.parquet`) and the manifest (`dataset.json`). The file's attributes hold the tile's name, box, centre longitude and latitude, and the radii of Mars. Each image is one group, `<instrument>/<identifier>`:
+
+| Array | Holds |
+|---|---|
+| `values` | the measurement, in the axes the group's `axes` attribute names |
+| `measured` | whether each ground pixel is measured, in every band |
+| `east_m`, `north_m` | metres from the tile centre to each ground pixel, along the geodesic |
+| `clutter` | SHARAD only, the simulated cluttergram on the values' grid |
+| `label` | the merged PDS labels, as JSON |
+
+SHARAD is stored with all its delay rows, and its `first_row_below_atmosphere` attribute says where the atmosphere ends. `building/common/tile_file.py` reads an image back. To return from metres to degrees, walk the geodesic from the centre: `SPHEROID.fwd(centre_lon, centre_lat, degrees(arctan2(east_m, north_m)), hypot(east_m, north_m))`.
+
 ## Dataset versions
 
 `configs/version.yaml` names the dataset version every run reads and writes, `halfplanet` by default and `seasonal` for the older build. The selection, stats, labels, verdicts and both builds of a version live under `data/<version>/`, and on DigitalHub under `artifacts/<version>/` as `<version>-selection`, `<version>-dataset-training` and so on. Coverage, metadata and the download caches do not depend on the selection, so every version shares them under `data/analysis/` and `data/building/`.

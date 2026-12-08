@@ -17,7 +17,7 @@ from mars_multisensor_dataset.building.metadata.dataset import (
 )
 from mars_multisensor_dataset.building.metadata.index import read_observation_metadata
 from mars_multisensor_dataset.building.metadata.observation import ObservationMetadata
-from mars_multisensor_dataset.building.models.job import FetchBuild
+from mars_multisensor_dataset.building.models.published import PublishedBuild
 from mars_multisensor_dataset.building.models.settings import BuildSettings
 
 CLUTTER = "clutter"
@@ -26,20 +26,20 @@ CLUTTER = "clutter"
 def record_normalization(
     settings: BuildSettings,
     root: Path,
-    fetch: FetchBuild | None,
+    published: PublishedBuild | None,
 ) -> None:
     """Record in the manifest the mean, std, min and max of each instrument and clutter.
 
     Args:
         settings: The settled choices for the build, naming it and its reference.
         root: The directory the build is written in, its index already there.
-        fetch: What brings objects of a named build back to disk, or None locally.
+        published: The store the build is published in, or None for a local run.
 
     Raises:
         FileNotFoundError: When the reference build records no constants.
     """
     records = read_observation_metadata(root)
-    constants = _reference_normalization(settings, fetch)
+    constants = _reference_normalization(settings, published)
     if constants is None:
         constants = {
             name: dataset_constants([one for one in records if one.instrument == name])
@@ -52,13 +52,13 @@ def record_normalization(
 
 
 def _reference_normalization(
-    settings: BuildSettings, fetch: FetchBuild | None
+    settings: BuildSettings, published: PublishedBuild | None
 ) -> dict[str, dict[str, Any]] | None:
     """Return the constants of the build this one is standardised like, if any.
 
     Args:
         settings: The settled choices for the build, naming its reference.
-        fetch: What brings objects of a named build back to disk, or None locally.
+        published: The store the build is published in, or None for a local run.
 
     Returns:
         normalization: The reference's constants, or None where it pools its own.
@@ -69,8 +69,8 @@ def _reference_normalization(
     if settings.reference is None:
         return None
     reference = paths.dataset_root(settings.reference)
-    if fetch:
-        fetch(settings.reference, reference, [paths.DATASET_MANIFEST_NAME])
+    if published:
+        published.fetch_manifest(settings.reference, reference)
     constants = read_normalization(reference)
     if constants is None:
         raise FileNotFoundError(f"{settings.reference} records no normalization.")

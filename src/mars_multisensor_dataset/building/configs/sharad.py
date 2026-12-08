@@ -38,20 +38,10 @@ LAYOUT = Layout(
     dims=("delay", "trace"),
     axes=(Axis.DELAY, Axis.GROUND),
     measurement="power",
-    beside={
-        "traces": ("trace",),
-        "clutter": ("delay", "trace"),
-        "incidence_deg": ("trace",),
-        "spacecraft_altitude_km": ("trace",),
-    },
+    beside=("clutter",),
     stored="f2",
-    stored_beside={
-        "clutter": "f2",
-        "traces": "i4",
-        "incidence_deg": "f4",
-        "spacecraft_altitude_km": "f4",
-    },
-    described=("surface_offset_db",),
+    chunk_ground=16,
+    described=("surface_offset_db", "first_row_below_atmosphere"),
     patch_ground=2,
 )
 

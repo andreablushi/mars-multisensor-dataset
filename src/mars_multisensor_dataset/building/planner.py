@@ -6,7 +6,6 @@ from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import replace
 from datetime import datetime
-from pathlib import Path
 
 from mars_multisensor_dataset.analysis.selector.models.selection import Selection
 from mars_multisensor_dataset.building.metadata.tile import tile_metadata
@@ -15,25 +14,19 @@ from mars_multisensor_dataset.building.models.instrument import (
     observation_identifier,
 )
 from mars_multisensor_dataset.building.models.job import Job, Plan
-from mars_multisensor_dataset.building.preprocessing.common.store import sample_path
 from mars_multisensor_dataset.common.models.tile import Tile
 
 
 def build_plan(
     picked: Sequence[Selection],
-    root: Path,
-    *,
-    force: bool,
-    published: frozenset[str],
+    held: Collection[tuple[str, str, str]],
     instruments: Collection[str] | None = None,
 ) -> Plan:
     """Work out every product one build has to fetch, and what to cut it to.
 
     Args:
         picked: The tiles to build, each with the observations its window keeps.
-        root: The directory this build of the dataset is written in.
-        force: When True, plan products every crop of which is already written.
-        published: The crops counted as written though off disk, by relative path.
+        held: The crops left out as already written, by tile, instrument and product.
         instruments: The instruments built, or None for every one.
 
     Returns:
@@ -75,8 +68,7 @@ def build_plan(
     for job in asked:
         left = []
         for frame in job.frames:
-            crop = sample_path(frame, job.instrument, job.identifier)
-            if not force and (str(crop) in published or (root / crop).exists()):
+            if (frame.name, job.instrument, job.identifier) in held:
                 skipped += 1
             else:
                 left.append(frame)

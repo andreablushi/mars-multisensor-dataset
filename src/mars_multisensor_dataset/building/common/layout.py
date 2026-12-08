@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 
 
@@ -23,10 +23,10 @@ class Layout:
         dims: The name of each axis of its measurement.
         axes: What each of those axes holds, in the same order.
         measurement: The sample attribute holding the main array, and its stored name.
-        beside: The other arrays stored with it, by name, with the dims each spans.
-        stored: The dtype the measurement is written as, or None to keep its own.
-        stored_beside: The dtype some of the other arrays are written as, by name,
-            the rest keeping their own.
+        beside: The sample attributes stored with it, each on the measurement's grid.
+        stored: The dtype all of them are written as, or None to keep their own.
+        chunk_ground: The samples read back at once along every ground axis, or None
+            for the whole axis.
         band_centres_nm: The band centres every sample shares, in nm, or None when
             the instrument has no wavelength axis.
         described: The scalar sample attributes written into its description.
@@ -38,9 +38,9 @@ class Layout:
     dims: tuple[str, ...]
     axes: tuple[Axis, ...]
     measurement: str
-    beside: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    beside: tuple[str, ...] = ()
     stored: str | None = None
-    stored_beside: dict[str, str] = field(default_factory=dict)
+    chunk_ground: int | None = None
     band_centres_nm: tuple[float, ...] | None = None
     described: tuple[str, ...] = ()
     patch_ground: int = 1

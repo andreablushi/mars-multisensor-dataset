@@ -15,10 +15,6 @@ class MolaSample(Sample):
 
     Attributes:
         elevation: The elevation above the areoid in whole metres, lines by samples.
-        delay: The radargram row the nadir echo lands on, held to the window.
-        delay_inside: Which of those rows the window holds.
     """
 
     elevation: np.ndarray
-    delay: np.ndarray
-    delay_inside: np.ndarray

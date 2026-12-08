@@ -114,4 +114,5 @@ def crop(observation: SharadObservation, frame: Tile) -> SharadSample | None:
         noise_threshold_db=noise.threshold,
         noise_spread_db=noise.spread,
         surface_offset_db=mean_surface_peak(power, measured),
+        first_row_below_atmosphere=below.start,
     )

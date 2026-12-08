@@ -1,51 +1,27 @@
-"""Writing one crop into the store, as arrays that say what their own axes are."""
+"""Writing one crop into the store, its arrays and where they sit in one file."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
+import h5py
 import numpy as np
 
 from mars_multisensor_dataset.building import paths
+from mars_multisensor_dataset.building.common import tile_file
 from mars_multisensor_dataset.building.common.layout import Axis, Layout
+from mars_multisensor_dataset.building.preprocessing.common import relative_positioning
 from mars_multisensor_dataset.building.preprocessing.common.models.sample import Sample
-from mars_multisensor_dataset.common.disk.files import write_npz
-from mars_multisensor_dataset.common.disk.slugify import slugify
+from mars_multisensor_dataset.common.disk.files import atomic_path
 from mars_multisensor_dataset.common.maths import box, physics
 from mars_multisensor_dataset.common.models.tile import Tile
 
-# What the arrays placing a crop are called, and what the masks beside them are.
-NORTH = "north"
-EAST = "east"
-INSIDE = "inside"
-VALID = "valid"
-MEASURED = "measured_ground"
-
-# What the placing arrays are measured in, degrees from the centre or a grid's metres.
-DEGREES = "degrees"
-METRES = "metres"
-
-# What the crop is described by: its axes, its tile, its units and its label.
-META = "meta"
-
-# What the offsets are stored as, which holds a centimetre over any tile.
-STORED = np.float32
-
 
 def sample_path(frame: Tile, instrument: str, identifier: str) -> Path:
-    """Return where one cropped observation's file belongs under the dataset's root."""
-    return (
-        Path(frame.band_name)
-        / frame.column_name
-        / slugify(instrument)
-        / f"{slugify(identifier)}{paths.SAMPLE_SUFFIX}"
-    )
-
-
-def native(values: np.ndarray) -> np.ndarray:
-    """Return one big-endian PDS array in the byte order the machine reads."""
-    return values.astype(values.dtype.newbyteorder("="), copy=False)
+    """Return where one crop's file belongs under the root until its tile is packed."""
+    group = tile_file.image_group_name(instrument, identifier)
+    return Path(frame.band_name) / frame.column_name / f"{group}{paths.IMAGES_SUFFIX}"
 
 
 def stored_array(values: np.ndarray, dtype: str | None) -> np.ndarray:
@@ -58,17 +34,16 @@ def stored_array(values: np.ndarray, dtype: str | None) -> np.ndarray:
     Returns:
         stored: The array as it is written.
     """
-    values = native(values)
-    return values.astype(dtype or values.dtype, copy=False)
+    return values.astype(dtype or values.dtype.newbyteorder("="), copy=False)
 
 
 def write_sample(
     held: Sample, layout: Layout, frame: Tile, identifier: str, root: Path
 ) -> Path:
-    """Write one sample down, its arrays and what describes them in one file.
+    """Write one sample down as the one image of a file laid out as a tile's.
 
     Args:
-        held: The sample, whose position and masks are written beside the values.
+        held: The sample, whose mask and place are written beside the values.
         layout: How that instrument's arrays are laid out.
         frame: The tile it was cut to.
         identifier: What that instrument was asked for, its observation or sheet.
@@ -76,61 +51,49 @@ def write_sample(
 
     Returns:
         path: The file it was written as, relative to the dataset's root.
-
-    Raises:
-        ValueError: When the layout declares an array the crop does not carry.
     """
-    position = held.position
-    ground = tuple(layout.dims[at] for at in layout.axis_indices(Axis.GROUND))
-    # A separable position holds one ground axis each, any other a value per sample.
-    north, east = position.dims_along(ground)
-    along = {
-        layout.measurement: layout.dims,
-        NORTH: north,
-        EAST: east,
-        MEASURED: ground,
-        **layout.beside,
-    }
-    arrays = {}
-    for name in layout.beside:
-        alongside = getattr(held, name)
-        if alongside is None:
-            raise ValueError(f"{layout.instrument} declares {name} but holds none.")
-        arrays[name] = stored_array(alongside, layout.stored_beside.get(name))
-    arrays[layout.measurement] = stored_array(
-        getattr(held, layout.measurement), layout.stored
+    values = stored_array(getattr(held, layout.measurement), layout.stored)
+    measured = held.measured_ground
+    if Axis.WAVELENGTH in layout.axes:
+        measured = measured & np.isfinite(values).all(
+            layout.axes.index(Axis.WAVELENGTH)
+        )
+    chunks = tuple(
+        min(size, layout.chunk_ground or size) if holds == Axis.GROUND else size
+        for size, holds in zip(values.shape, layout.axes, strict=True)
     )
-    arrays[NORTH] = np.asarray(position.north, dtype=STORED)
-    arrays[EAST] = np.asarray(position.east, dtype=STORED)
-    arrays[MEASURED] = held.measured_ground
-    for name, mask in ((INSIDE, held.inside), (VALID, held.valid)):
-        # The two the rooted mask is made of, kept for whoever wants them apart.
-        if mask is not None:
-            arrays[name] = native(mask)
-            along[name] = ground
-
+    east_m, north_m = relative_positioning.metres_from_centre(held.position, frame)
     path = sample_path(frame, layout.instrument, identifier)
-    grid = position.grid
-    described = {
-        "instrument": layout.instrument,
-        "identifier": identifier,
-        "tile": frame.name,
-        "band": frame.band,
-        "column": frame.column,
-        "measurement": layout.measurement,
-        "separable": position.separable,
-        "centre_lon": frame.centre_lon,
-        "centre_lat": frame.centre_lat,
-        "box": box.box_edges(frame),
-        "position_units": DEGREES if grid is None else METRES,
-        "radii_m": [physics.EQUATORIAL_RADIUS_M, physics.POLAR_RADIUS_M],
-        "polar": None if grid is None else list(grid),
-        "dims": {name: list(axes) for name, axes in along.items()},
-        "axes": list(layout.axes),
-        "ground": list(ground),
-        "label": held.label,
-        **{name: getattr(held, name) for name in layout.described},
-    }
-    # Compressed, and written whole then moved, so a crop a reader finds was finished.
-    write_npz(root / path, arrays | {META: np.array(json.dumps(described))})
+    # Written whole then moved, so a crop a reader finds was finished.
+    with (
+        atomic_path(root / path) as written,
+        h5py.File(written, "w", libver="latest") as file,
+    ):
+        file.attrs.update(
+            tile=frame.name,
+            centre_lon=frame.centre_lon,
+            centre_lat=frame.centre_lat,
+            **box.box_edges(frame),
+            equatorial_radius_m=physics.EQUATORIAL_RADIUS_M,
+            polar_radius_m=physics.POLAR_RADIUS_M,
+        )
+        group = file.create_group(
+            tile_file.image_group_name(layout.instrument, identifier)
+        )
+        group.attrs.update(
+            instrument=layout.instrument,
+            identifier=identifier,
+            measurement=layout.measurement,
+            axes=[str(one) for one in layout.axes],
+            **{name: getattr(held, name) for name in layout.described},
+        )
+        tile_file.write_compressed_array(group, tile_file.VALUES, values, chunks)
+        for name in layout.beside:
+            beside = stored_array(getattr(held, name), layout.stored)
+            tile_file.write_compressed_array(group, name, beside, chunks)
+        tile_file.write_compressed_array(group, tile_file.MEASURED, measured)
+        tile_file.write_compressed_array(group, tile_file.EAST_M, east_m)
+        tile_file.write_compressed_array(group, tile_file.NORTH_M, north_m)
+        label = np.array([json.dumps(held.label).encode()])
+        tile_file.write_compressed_array(group, tile_file.LABEL, label)
     return path

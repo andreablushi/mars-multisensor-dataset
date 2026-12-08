@@ -1,9 +1,10 @@
-"""Where the samples of one position sit in degrees, and the ground each one spans."""
+"""Where the samples of one position sit, in degrees and in metres from their tile."""
 
 from __future__ import annotations
 
 import numpy as np
 
+from mars_multisensor_dataset.building.preprocessing.common import geometry
 from mars_multisensor_dataset.building.preprocessing.common.models.position import (
     Position,
 )
@@ -41,6 +42,37 @@ def position_degrees(
     return geodesy.stereographic_inverse(
         east + centre_x, north + centre_y, *position.grid
     )
+
+
+def metres_from_centre(
+    position: Position, frame: Tile
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return how far east and north of its tile centre every sample sits.
+
+    Args:
+        position: Where the samples sit, in degrees or projected metres.
+        frame: The tile's local frame, whose centre the metres run from.
+
+    Returns:
+        east_m: The geodesic metres eastward, whole, one per ground sample.
+        north_m: The geodesic metres northward, holding the same.
+    """
+    east_m, north_m = (np.empty(position.sizes, np.int32) for _ in range(2))
+    for block in geometry.line_blocks(position.sizes):
+        lon, lat = (
+            np.asarray(one, float) for one in position_degrees(position, frame, block)
+        )
+        lon, lat = np.broadcast_arrays(lon, lat)
+        azimuth, _, span = geodesy.SPHEROID.inv(
+            np.full(lon.shape, frame.centre_lon),
+            np.full(lon.shape, frame.centre_lat),
+            lon,
+            lat,
+        )
+        bearing = np.radians(azimuth)
+        east_m[block] = np.rint(span * np.sin(bearing))
+        north_m[block] = np.rint(span * np.cos(bearing))
+    return east_m, north_m
 
 
 def sample_spacing_m(position: Position, frame: Tile) -> tuple[float, ...]:

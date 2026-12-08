@@ -37,7 +37,6 @@ LAYOUT = Layout(
     dims=("line", "sample"),
     axes=(Axis.GROUND, Axis.GROUND),
     measurement="elevation",
-    beside={"delay": ("line", "sample"), "delay_inside": ("line", "sample")},
     stored="int16",
     patch_ground=2,
 )

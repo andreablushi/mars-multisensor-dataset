@@ -10,8 +10,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
 
 @contextmanager
 def atomic_path(path: Path) -> Iterator[Path]:
@@ -77,14 +75,3 @@ def write_json(path: Path, held: Any, end: str = "", **layout: Any) -> None:
 def read_json(path: Path) -> Any:
     """Return the JSON value one file holds."""
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def write_npz(path: Path, arrays: Mapping[str, np.ndarray]) -> None:
-    """Write named arrays compressed, atomically via a temp file and rename.
-
-    Args:
-        path: Destination file path.
-        arrays: The arrays to store, by the name each is stored under.
-    """
-    with atomic_path(path) as tmp, tmp.open("wb") as handle:
-        np.savez_compressed(handle, **arrays)

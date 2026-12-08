@@ -19,7 +19,7 @@ CTX_ROOT = PREPROCESSING_ROOT / "ctx"
 TILE_METADATA_NAME = "tiles.parquet"
 OBSERVATION_METADATA_NAME = "observations.parquet"
 DATASET_MANIFEST_NAME = "dataset.json"
-SAMPLE_SUFFIX = ".npz"
+IMAGES_SUFFIX = ".h5"
 INDEX_NAMES = (TILE_METADATA_NAME, OBSERVATION_METADATA_NAME, DATASET_MANIFEST_NAME)
 
 
@@ -28,6 +28,6 @@ def dataset_root(name: str) -> Path:
     return DATASETS_ROOT / slugify(name)
 
 
-def crop_paths(root: Path) -> list[Path]:
-    """Return every crop file the build under `root` holds, in no particular order."""
-    return list(root.rglob(f"*{SAMPLE_SUFFIX}"))
+def image_paths(root: Path) -> list[Path]:
+    """Return every tile or crop file the build under `root` holds, in any order."""
+    return list(root.rglob(f"*{IMAGES_SUFFIX}"))

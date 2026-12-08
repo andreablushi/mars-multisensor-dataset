@@ -8,11 +8,7 @@ from mars_multisensor_dataset.building.preprocessing.common import cut, geometry
 from mars_multisensor_dataset.building.preprocessing.common.models.position import (
     Position,
 )
-from mars_multisensor_dataset.building.preprocessing.mola import (
-    delay,
-    projection,
-    resample,
-)
+from mars_multisensor_dataset.building.preprocessing.mola import projection, resample
 from mars_multisensor_dataset.building.preprocessing.mola.merge_sheets import (
     merge_sheets,
 )
@@ -39,7 +35,7 @@ def mola_sample(
         frame: The local frame of the tile it was kept for.
 
     Returns:
-        sample: The crop, its elevations placed on the radargram's delay rows.
+        sample: The crop, its elevations on that grid.
     """
     target = resample.square_position(frame)
     held, covered = resample.resampled_elevation(elevation, source, target)
@@ -48,15 +44,12 @@ def mola_sample(
         & (target.north <= frame.max_lat)
         & ((target.east - frame.west_lon) % TURN <= frame.span)
     )
-    rows, reached = delay.radargram_rows(held)
     return MolaSample(
         position=cut.placed(target, frame),
         label=label,
         inside=geometry.partial_mask(inside),
         valid=geometry.partial_mask(covered),
         elevation=held,
-        delay=rows,
-        delay_inside=reached,
     )
 
 

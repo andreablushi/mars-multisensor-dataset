@@ -23,6 +23,8 @@ class SharadSample(Sample):
         noise_spread_db: The standard deviation of that noise in dB.
         surface_offset_db: The average surface peak of the traces it measured, in
             dB, which aligns the radargram on its surface once subtracted.
+        first_row_below_atmosphere: The delay row its atmosphere ends at, a guard
+            above its highest surface.
     """
 
     power: np.ndarray
@@ -31,3 +33,4 @@ class SharadSample(Sample):
     noise_threshold_db: float
     noise_spread_db: float
     surface_offset_db: float
+    first_row_below_atmosphere: int

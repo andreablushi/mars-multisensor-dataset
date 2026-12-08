@@ -22,17 +22,17 @@ from mars_multisensor_dataset.building.metadata.index import (
 )
 from mars_multisensor_dataset.building.metadata.selection import exclude_tiles
 from mars_multisensor_dataset.building.models.job import (
-    Checkpoint,
-    FetchBuild,
     Outcome,
     Plan,
     settled_outcomes,
 )
 from mars_multisensor_dataset.building.models.progress import Progress
+from mars_multisensor_dataset.building.models.published import PublishedBuild
 from mars_multisensor_dataset.building.models.settings import (
     BuildSettings,
     TrainingSettings,
 )
+from mars_multisensor_dataset.building.pack import pack_tiles
 from mars_multisensor_dataset.building.scheduler import Scheduler
 from mars_multisensor_dataset.common.console import print_failure
 from mars_multisensor_dataset.common.fetch.http import TLS_CONTEXT
@@ -45,8 +45,7 @@ def build_dataset(
     settings: BuildSettings,
     picked: Sequence[Selection],
     force: bool,
-    checkpoint: Checkpoint | None = None,
-    fetch: FetchBuild | None = None,
+    published: PublishedBuild | None = None,
     root: Path | None = None,
 ) -> int:
     """Build one dataset over the tiles it is handed.
@@ -55,8 +54,7 @@ def build_dataset(
         settings: The settled choices for the build, naming the dataset.
         picked: The tiles to build, each with the observations its window keeps.
         force: Whether to build every crop again, rather than only the missing ones.
-        checkpoint: What publishes the dataset so far, or None for a local run.
-        fetch: What brings objects of a named build back to disk, or None locally.
+        published: The store the build is published in, or None for a local run.
         root: Where the build is written, or None for its name under the datasets.
 
     Returns:
@@ -65,15 +63,12 @@ def build_dataset(
     console = Console()
     started_at = time.monotonic()
     root = root or paths.dataset_root(settings.name)
-    named = indexed_crops(root, console, force=force)
-    published = named if checkpoint else frozenset()
-    plan = planner.build_plan(
-        picked,
-        root,
-        force=force,
-        published=published,
-        instruments=settings.instruments,
+    written = (
+        frozenset()
+        if force
+        else indexed_crops(root, console, on_disk=published is None)
     )
+    plan = planner.build_plan(picked, written, settings.instruments)
     printing.print_plan(plan, settings, console)
     # Reused, so a run pays for a connection once a host rather than once a file
     connections = sum(settings.downloads.values()) * 2
@@ -81,7 +76,7 @@ def build_dataset(
         max_connections=connections, max_keepalive_connections=connections
     )
     with httpx.Client(limits=limits, verify=TLS_CONTEXT) as ode:
-        outcomes = build_outcomes(plan, settings, root, ode, console, checkpoint)
+        outcomes = build_outcomes(plan, settings, root, ode, console, published)
     discarded = {
         (name, one.job.instrument, one.job.identifier)
         for one in outcomes
@@ -96,8 +91,11 @@ def build_dataset(
     # A drawn tile is labelled, so the evaluation cannot do without one
     if not isinstance(settings, TrainingSettings):
         outcomes = [replace(one, emptied=()) for one in outcomes]
-    write_index(plan, outcomes, root, on_disk=checkpoint is None)
-    record_normalization(settings, root, fetch)
+    write_index(plan, outcomes, root, on_disk=published is None)
+    record_normalization(settings, root, published)
+    if published:
+        published.publish()
+    pack_tiles(root, settings.workers, published)
     dropped = {name for one in outcomes for name in one.emptied}
     elapsed = time.monotonic() - started_at
     printing.print_summary(plan, outcomes, dropped, elapsed, console)
@@ -106,29 +104,32 @@ def build_dataset(
     return 1 if any(one.failed for one in outcomes) else 0
 
 
-def indexed_crops(root: Path, console: Console, *, force: bool) -> frozenset[str]:
-    """Return the crops the index names, deleting every other one unless forced.
+def indexed_crops(
+    root: Path, console: Console, *, on_disk: bool
+) -> frozenset[tuple[str, str, str]]:
+    """Return the crops the index names, deleting every file it does not.
 
     Args:
         root: The directory this build of the dataset is written in.
-        console: The console to report the deleted crops on.
-        force: Whether every crop is built again, so none is deleted.
+        console: The console to report the deleted files on.
+        on_disk: Whether a crop counts only while its file is on disk.
 
     Returns:
-        named: The relative path of every crop the index names.
+        crops: The tile, instrument and product of every crop the index names.
     """
-    named = frozenset(one.path for one in read_observation_metadata(root))
-    if force:
-        return named
+    records = read_observation_metadata(root)
+    named = {one.path for one in records}
     # A crop the index cannot name is unreadable, so it is built again.
     dropped = 0
-    for path in paths.crop_paths(root):
+    for path in paths.image_paths(root):
         if str(path.relative_to(root)) not in named:
             path.unlink()
             dropped += 1
     if dropped:
-        console.print(f"dropping {dropped:,} crops the index does not name")
-    return named
+        console.print(f"dropping {dropped:,} files the index does not name")
+    return frozenset(
+        one.identity for one in records if not on_disk or (root / one.path).exists()
+    )
 
 
 def build_outcomes(
@@ -137,7 +138,7 @@ def build_outcomes(
     root: Path,
     ode: httpx.Client,
     console: Console,
-    checkpoint: Checkpoint | None,
+    published: PublishedBuild | None,
 ) -> list[Outcome]:
     """Fetch every product a plan needs and cut each to the tiles that kept it.
 
@@ -147,7 +148,7 @@ def build_outcomes(
         root: The directory this build of the dataset is written in.
         ode: The client every download is asked through.
         console: The console to render on.
-        checkpoint: What publishes the dataset as it stands, or None.
+        published: The store the build is published in, or None for a local run.
 
     Returns:
         collected: Every finished outcome, in completion order.
@@ -163,8 +164,8 @@ def build_outcomes(
         }
         scheduler = Scheduler(ode, fetching, pools, root, settings, progress)
         outcomes = scheduler.outcomes(plan.jobs)
-        if checkpoint is not None:
-            outcomes = _checkpointed(outcomes, plan, root, checkpoint)
+        if published is not None:
+            outcomes = _checkpointed(outcomes, plan, root, published)
         return printing.collect_outcomes(outcomes, len(plan.jobs), console)
 
 
@@ -172,7 +173,7 @@ def _checkpointed(
     outcomes: Iterator[Outcome],
     plan: Plan,
     root: Path,
-    checkpoint: Checkpoint,
+    published: PublishedBuild,
 ) -> Iterator[Outcome]:
     """Hand on every outcome, publishing what is built once its crops fill the disk.
 
@@ -180,7 +181,7 @@ def _checkpointed(
         outcomes: The outcomes as the runner finishes them.
         plan: What the build set out to do, whose tiles the index covers.
         root: The dataset's own root directory.
-        checkpoint: What publishes the dataset as it stands.
+        published: The store the build is published in.
 
     Yields:
         outcome: Each outcome as it came in, unchanged.
@@ -204,7 +205,7 @@ def _checkpointed(
         try:
             # An index is written first, so what is published is readable on its own.
             write_index(plan, collected, root, on_disk=False)
-            checkpoint()
+            published.publish()
         except Exception as error:  # noqa: BLE001
             # A checkpoint is insurance: a build outlives one it could not write.
             failed += 1
