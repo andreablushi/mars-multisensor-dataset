@@ -16,12 +16,10 @@ class CtxPreprocessing:
     Attributes:
         clip: The low and high percentiles a scan's counts are clipped at.
         stride: How many lines and samples apart a scan's statistics are measured.
-        pool: How many pixels a side every crop is averaged over.
     """
 
     clip: list[int]
     stride: int
-    pool: int
 
 
 @dataclass(slots=True)
@@ -103,3 +101,8 @@ class TrainingSettings(BuildSettings):
 
     share: float = MISSING
     seed: int = MISSING
+
+    @property
+    def prunes_selection(self) -> bool:
+        """Return whether it refuses what it cropped empty, as a full build does."""
+        return self.instruments is None

@@ -15,6 +15,7 @@ from mars_multisensor_dataset.building import paths
 from mars_multisensor_dataset.building.common.layout import Axis
 from mars_multisensor_dataset.building.configs import sharad
 from mars_multisensor_dataset.building.metadata.observation import ObservationMetadata
+from mars_multisensor_dataset.common.disk.blocks import EncodedImage
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +70,14 @@ class Observation:
     def patch_origin(self) -> np.ndarray:
         """Return the sample the patches start at along each axis, 0 but for delay."""
         return np.where(np.array(self.metadata.axes) == Axis.DELAY, self.first_row, 0)
+
+    @property
+    def values(self) -> h5py.Dataset | EncodedImage:
+        """Return the measurement, read by window."""
+        if "values" in self.group:
+            return self.group["values"]
+        blocks = self.group["blocks"]
+        return EncodedImage(blocks, self.group["block_offsets"], blocks.attrs)
 
     def read_whole_array(self, name: str) -> np.ndarray:
         """Return one array whole, by HDF5's own call, faster on small ones than h5py's.
@@ -143,7 +152,7 @@ class Observation:
         low, high = cell.min(0) * shape, (cell.max(0) + 1) * shape
         window = tuple(map(slice, low + self.patch_origin, high + self.patch_origin))
         start = tuple((cell * shape - low).T)
-        values = sliding_window_view(self.group["values"][window], shape)[start]
+        values = sliding_window_view(self.values[window], shape)[start]
         clutter = self.group.get("clutter")
         if clutter is not None:
             clutter = sliding_window_view(clutter[window], shape)[start]

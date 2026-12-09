@@ -85,7 +85,12 @@ def write_sample(
     Returns:
         path: The file it was written as, relative to the dataset's root.
     """
-    values = stored_array(getattr(held, layout.measurement), layout.stored)
+    encoded = getattr(held, "encoded", None)
+    values = (
+        stored_array(getattr(held, layout.measurement), layout.stored)
+        if encoded is None
+        else encoded
+    )
     measured = held.measured_ground
     if Axis.WAVELENGTH in layout.axes:
         measured = measured & np.isfinite(values).all(
@@ -124,7 +129,12 @@ def write_sample(
             pixels_per_position=step,
             **{name: getattr(held, name) for name in layout.described},
         )
-        write_compressed_array(group, "values", values, chunks)
+        if encoded is None:
+            write_compressed_array(group, "values", values, chunks)
+        else:
+            blocks = group.create_dataset("blocks", data=encoded.blocks)
+            blocks.attrs.update(encoded.encoding)
+            write_compressed_array(group, "block_offsets", encoded.offsets)
         for name in layout.beside:
             beside = stored_array(getattr(held, name), layout.stored)
             write_compressed_array(group, name, beside, chunks)

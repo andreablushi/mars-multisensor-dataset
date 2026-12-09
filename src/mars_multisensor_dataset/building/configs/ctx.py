@@ -29,8 +29,7 @@ LAYOUT = Layout(
     instrument="CTX",
     axes=(Axis.GROUND, Axis.GROUND),
     measurement="image",
-    stored="f2",
-    chunk_ground=128,
+    chunk_ground=256,
     pixels_per_position=8,
     patch_ground=16,
 )
@@ -61,6 +60,12 @@ INDEX_NOTE = "NOTE: Index Record:"
 INDEX_AZIMUTHS = {"NORTH_AZIMUTH": 38, "SUB_SOLAR_AZIMUTH": 39}
 
 PIXEL_RESOLUTION_M = 6.0
+
+WEBP_QUALITY = 82
+
+WEBP_METHOD = 4
+
+WEBP_BLOCK = 256
 
 WARP_ALGORITHM = "forwardpatch"
 

@@ -11,7 +11,7 @@ from mars_multisensor_dataset.building.preprocessing.common.models.position impo
 from mars_multisensor_dataset.common.maths.geodesy import HALF_TURN, POLE, PolarGrid
 
 # The two projections a scan is written in, the second on a polar tile.
-EQUATORIAL = "SimpleCylindrical"
+EQUATORIAL = "Equirectangular"
 POLAR = "PolarStereographic"
 
 # The only reading of latitude and longitude this places; the domain does not matter.
@@ -21,17 +21,21 @@ CONVENTIONS = {
 }
 
 
-def map_template(grid: PolarGrid | None) -> str:
+def map_template(grid: PolarGrid | None, latitude: float) -> str:
     """Return the ISIS map that projects a scan onto one tile's grid.
 
     Args:
         grid: The polar grid of the tile, or None for an equatorial one.
+        latitude: The tile's centre latitude, where an equatorial pixel is square on
+            the ground.
 
     Returns:
         template: The map template, as cam2map reads it.
     """
     if grid is None:
-        return configs.MAP.format(name=EQUATORIAL, latitude=0.0, longitude=HALF_TURN)
+        return configs.MAP.format(
+            name=EQUATORIAL, latitude=latitude, longitude=HALF_TURN
+        )
     return configs.MAP.format(
         name=POLAR, latitude=POLE if grid.north else -POLE, longitude=grid.centre_lon
     )
@@ -74,10 +78,10 @@ def grid_position(label: dict[str, str]) -> Position:
                 radius,
             ),
         )
-    # How many degrees one pixel spans, the same in both directions.
-    step = float(np.degrees(resolution / radius))
+    scale = float(label["Scale"])
+    across = scale * np.cos(np.radians(float(label["CenterLatitude"])))
     return Position(
-        np.degrees(top / radius) - lines * step,
-        float(label["CenterLongitude"]) + np.degrees(left / radius) + samples * step,
+        (top / resolution - lines) / scale,
+        float(label["CenterLongitude"]) + (left / resolution + samples) / across,
         True,
     )

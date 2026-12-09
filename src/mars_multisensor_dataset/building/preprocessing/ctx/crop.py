@@ -15,6 +15,7 @@ from mars_multisensor_dataset.building.preprocessing.common.models.overlap impor
     Overlap,
 )
 from mars_multisensor_dataset.building.preprocessing.ctx import projection
+from mars_multisensor_dataset.building.preprocessing.ctx.encode import encoded_sample
 from mars_multisensor_dataset.building.preprocessing.ctx.isis import (
     export_image,
     read_cube_label,
@@ -30,7 +31,6 @@ from mars_multisensor_dataset.building.preprocessing.ctx.models.sample import (
 from mars_multisensor_dataset.building.preprocessing.ctx.normalize import (
     normalized_pixels,
 )
-from mars_multisensor_dataset.building.preprocessing.ctx.pool import pooled_sample
 from mars_multisensor_dataset.common.maths import box
 from mars_multisensor_dataset.common.models.tile import Tile
 from mars_multisensor_dataset.common.pds import labels
@@ -113,7 +113,7 @@ def projected_pixels(
     trimmed, template, projected, image = (
         work.with_suffix(suffix) for suffix in (".cut.cub", ".map", ".map.cub", ".tif")
     )
-    template.write_text(projection.map_template(frame.grid))
+    template.write_text(projection.map_template(frame.grid, frame.centre_lat))
     try:
         run_isis(
             "crop",
@@ -162,7 +162,7 @@ def crop(observation: CtxObservation, frame: Tile) -> CtxSample | None:
         frame: The local frame of the tile it was kept for.
 
     Returns:
-        sample: The scan cut to that tile and averaged over its blocks, or None
+        sample: The scan cut to that tile and encoded as WebP blocks, or None
             where it reaches none of it.
 
     Raises:
@@ -180,4 +180,4 @@ def crop(observation: CtxObservation, frame: Tile) -> CtxSample | None:
         valid=geometry.partial_mask(measured),
         image=normalized_pixels(pixels, measured, observation.statistics),
     )
-    return pooled_sample(sample, observation.pool)
+    return encoded_sample(sample, observation.statistics)
