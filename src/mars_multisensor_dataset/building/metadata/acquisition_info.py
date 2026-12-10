@@ -73,27 +73,38 @@ def acquisition_info(
         info: One scalar per quantity, unset where the crop carries none.
     """
     measured = held.measured_ground
-    collected = {}
+    collected = label_acquisition(held.label)
     for one in fields(AcquisitionInfo):
         plane = getattr(held, one.name, None)
-        if plane is None:
-            collected[one.name] = _label_scalar(
-                held.label, LABEL_KEYS.get(one.name, ())
-            )
-            continue
-        kept = measured & np.isfinite(plane)
-        collected[one.name] = float(plane[kept].mean()) if kept.any() else None
+        if plane is not None:
+            kept = measured & np.isfinite(plane)
+            collected[one.name] = float(plane[kept].mean()) if kept.any() else None
     distance = _label_scalar(held.label, TARGET_DISTANCE_KEYS)
     if collected["spacecraft_altitude_km"] is None and distance is not None:
         radius = geodesy.spheroid_radius_m(frame.centre_lat) / physics.METRES_PER_KM
         collected["spacecraft_altitude_km"] = distance - radius
-    north, toward_sun = (
-        _label_scalar(held.label, (key,)) for key in IMAGE_AZIMUTH_KEYS
-    )
-    if north is not None and toward_sun is not None:
-        collected["solar_azimuth_deg"] = ground_solar_azimuth_deg(north, toward_sun)
     collected.update(computed_acquisition(instrument, frame, t_start, t_end))
     return AcquisitionInfo(**collected)
+
+
+def label_acquisition(label: dict[str, str]) -> dict[str, float | None]:
+    """Return what one merged label says a crop was taken under.
+
+    Args:
+        label: The merged label of the observation.
+
+    Returns:
+        collected: One value per field of `AcquisitionInfo`, None where the label
+            carries none.
+    """
+    collected = {
+        one.name: _label_scalar(label, LABEL_KEYS.get(one.name, ()))
+        for one in fields(AcquisitionInfo)
+    }
+    north, toward_sun = (_label_scalar(label, (key,)) for key in IMAGE_AZIMUTH_KEYS)
+    if north is not None and toward_sun is not None:
+        collected["solar_azimuth_deg"] = ground_solar_azimuth_deg(north, toward_sun)
+    return collected
 
 
 def ground_solar_azimuth_deg(north_azimuth: float, sub_solar_azimuth: float) -> float:
