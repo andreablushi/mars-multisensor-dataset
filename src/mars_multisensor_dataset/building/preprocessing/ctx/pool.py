@@ -30,6 +30,23 @@ def pooled_mask(mask: np.ndarray | None, factor: int) -> np.ndarray | None:
     return geometry.partial_mask(split_blocks(mask, factor).any(axis=WITHIN))
 
 
+def pooled_pixels(image: np.ndarray, measured: np.ndarray, factor: int) -> np.ndarray:
+    """Return an image averaged over blocks of `factor` pixels a side.
+
+    Args:
+        image: The image, as lines by samples.
+        measured: Where the image holds a measurement, on the same grid.
+        factor: How many pixels a side one block holds.
+
+    Returns:
+        pooled: Each block the mean of its measured pixels, or zero where none is.
+    """
+    held = split_blocks(measured, factor)
+    values = np.where(held, split_blocks(image, factor).astype(np.float32), 0)
+    count = held.sum(axis=WITHIN, dtype=np.float32)
+    return values.sum(axis=WITHIN) / np.maximum(count, 1)
+
+
 def pooled_sample(sample: CtxSample, factor: int) -> CtxSample:
     """Return one crop averaged over blocks of `factor` pixels a side.
 
@@ -45,9 +62,6 @@ def pooled_sample(sample: CtxSample, factor: int) -> CtxSample:
         ValueError: When the crop's grid does not hold one ground axis each.
     """
     measured = sample.measured_ground
-    held = split_blocks(measured, factor)
-    image = np.where(held, split_blocks(sample.image, factor).astype(np.float32), 0)
-    count = held.sum(axis=WITHIN, dtype=np.float32)
     label = sample.label
     return replace(
         sample,
@@ -59,5 +73,5 @@ def pooled_sample(sample: CtxSample, factor: int) -> CtxSample:
         },
         inside=pooled_mask(sample.inside, factor),
         valid=None if sample.valid is None else pooled_mask(measured, factor),
-        image=image.sum(axis=WITHIN) / np.maximum(count, 1),
+        image=pooled_pixels(sample.image, measured, factor),
     )
